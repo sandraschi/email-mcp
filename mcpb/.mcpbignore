@@ -12,8 +12,6 @@ tests/
 glama.json
 llms.txt
 llms-full.txt
-pyproject.toml
-uv.lock
 .git/
 .github/
 .vscode/
@@ -22,10 +20,24 @@ uv.lock
 dist/
 build/
 *.mcpb
-pack.ps1
 
-# Editor / tooling backups
+# Non-MCP components (webapp, native, scripts)
+native/
+web_sota/
+webapp/
+scripts/
+mcpb/
+monitoring/
+logs/
+reports/
+cua-reports/
+data/
+examples/
+
+# Build Artifacts
+dist/
+build/
+target/
+*.mcpb
 *.bak
 *.bak.*
-*.orig
-*.rej

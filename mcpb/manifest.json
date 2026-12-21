@@ -10,13 +10,17 @@
     "type": "python",
     "entry_point": "src/email_mcp/server.py",
     "mcp_config": {
-      "command": "python",
+      "command": "uv",
       "args": [
+        "run",
+        "--directory",
+        "${__dirname}",
+        "python",
         "-m",
         "email_mcp.server"
       ],
       "env": {
-        "PYTHONPATH": "${PWD}/src",
+        "PYTHONPATH": "${__dirname}/src",
         "PYTHONUNBUFFERED": "1"
       }
     }
