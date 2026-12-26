@@ -1,7 +1,7 @@
 ﻿#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod backend;
-use backend::{BackendProcess, spawn_backend};
+use backend::{BackendProcess, spawn_backend, stop_managed_child};
 use tauri::{Emitter, Manager};
 
 #[tauri::command]
@@ -35,10 +35,7 @@ fn main() {
             // Stop and reap the sidecar on BOTH events (TAURI_PRODUCTION_PITFALLS G); a locked
             // resources/*-backend.exe stalls the next install.
             if matches!(event, tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. }) {
-                if let Some(mut child) = app.state::<BackendProcess>().0.lock().unwrap().take() {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                }
+                stop_managed_child(app.state::<BackendProcess>().inner());
             }
         });
 }
