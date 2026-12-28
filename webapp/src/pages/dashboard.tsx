@@ -143,28 +143,33 @@ export function Dashboard() {
 	const [triggeringAction, setTriggeringAction] = useState(false);
 	const wasOkRef = useRef<boolean | null>(null);
 
-	const fetchStats = useCallback(async (fresh = false) => {
-		try {
-			const data = await fetchWithAuth(`/api/stats${fresh ? "?fresh=1" : ""}`);
-			setStats(data);
-			setBackendOk(true);
-			if (data?.error && wasOkRef.current !== false) {
-				toast("error", `Dashboard stats loaded with errors: ${data.error}`);
-			}
-			wasOkRef.current = !data?.error;
-		} catch (err) {
-			setBackendOk(false);
-			// Toast once per failure streak, not on every 60s auto-refresh retry.
-			if (wasOkRef.current !== false) {
-				toast(
-					"error",
-					`Failed to load dashboard stats: ${err instanceof Error ? err.message : String(err)}`,
+	const fetchStats = useCallback(
+		async (fresh = false) => {
+			try {
+				const data = await fetchWithAuth(
+					`/api/stats${fresh ? "?fresh=1" : ""}`,
 				);
+				setStats(data);
+				setBackendOk(true);
+				if (data?.error && wasOkRef.current !== false) {
+					toast("error", `Dashboard stats loaded with errors: ${data.error}`);
+				}
+				wasOkRef.current = !data?.error;
+			} catch (err) {
+				setBackendOk(false);
+				// Toast once per failure streak, not on every 60s auto-refresh retry.
+				if (wasOkRef.current !== false) {
+					toast(
+						"error",
+						`Failed to load dashboard stats: ${err instanceof Error ? err.message : String(err)}`,
+					);
+				}
+				wasOkRef.current = false;
+				throw err;
 			}
-			wasOkRef.current = false;
-			throw err;
-		}
-	}, [toast]);
+		},
+		[toast],
+	);
 
 	useExponentialBackoff(fetchStats, 5);
 

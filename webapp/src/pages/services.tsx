@@ -735,8 +735,7 @@ export function Services() {
 							{
 								id: "throwaway",
 								label: "Throwaway",
-								color:
-									"border-lime-700 hover:border-lime-500 text-lime-300",
+								color: "border-lime-700 hover:border-lime-500 text-lime-300",
 							},
 						].map((p) => (
 							<button
@@ -791,38 +790,38 @@ export function Services() {
 								</p>
 							)}
 							{quickProvider !== "throwaway" && (
-							<div className="min-w-[220px] flex-1">
-								<Label className="text-slate-400 text-xs">
-									{quickProvider === "gmail"
-										? "Email (requires App Password)"
-										: "Email"}
-								</Label>
-								<Input
-									className="bg-slate-900 border-slate-700 text-white mt-1 text-sm"
-									placeholder="your@email.com"
-									value={quickEmail}
-									onChange={(e) => setQuickEmail(e.target.value)}
-								/>
-							</div>
-							)}
-							{quickProvider !== "throwaway" && (
-							<div className="min-w-[180px] flex-1">
-								<Label className="text-slate-400 text-xs">
-									{quickProvider === "gmail" ? "App Password" : "Password"}
-								</Label>
-								<div className="relative mt-1">
+								<div className="min-w-[220px] flex-1">
+									<Label className="text-slate-400 text-xs">
+										{quickProvider === "gmail"
+											? "Email (requires App Password)"
+											: "Email"}
+									</Label>
 									<Input
-										type="password"
-										className="bg-slate-900 border-slate-700 text-white text-sm pr-8"
-										placeholder="..."
-										value={quickPassword}
-										onChange={(e) => setQuickPassword(e.target.value)}
-										onKeyDown={(e) =>
-											e.key === "Enter" && handleQuickSetup(quickProvider)
-										}
+										className="bg-slate-900 border-slate-700 text-white mt-1 text-sm"
+										placeholder="your@email.com"
+										value={quickEmail}
+										onChange={(e) => setQuickEmail(e.target.value)}
 									/>
 								</div>
-							</div>
+							)}
+							{quickProvider !== "throwaway" && (
+								<div className="min-w-[180px] flex-1">
+									<Label className="text-slate-400 text-xs">
+										{quickProvider === "gmail" ? "App Password" : "Password"}
+									</Label>
+									<div className="relative mt-1">
+										<Input
+											type="password"
+											className="bg-slate-900 border-slate-700 text-white text-sm pr-8"
+											placeholder="..."
+											value={quickPassword}
+											onChange={(e) => setQuickPassword(e.target.value)}
+											onKeyDown={(e) =>
+												e.key === "Enter" && handleQuickSetup(quickProvider)
+											}
+										/>
+									</div>
+								</div>
 							)}
 							<Button
 								size="sm"
