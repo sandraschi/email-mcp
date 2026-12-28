@@ -1,6 +1,11 @@
 
 ## [Unreleased]
 
+### Changed
+- Installed desktop app: the backend port moved from 11252 to 11306 (`email-mcp-native` in
+  `WEBAPP_PORTS.md`), because 11252 is registered to vrchat-mcp (BUG-122). The CSP, the build-time
+  `VITE_API_BASE` and the smoke-test config follow. The dev stack and the service stay on 10813.
+
 ## [0.6.0] - 2026-10-07
 
 ### Added

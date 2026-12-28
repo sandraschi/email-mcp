@@ -14,7 +14,7 @@ use tauri::{AppHandle, Emitter, Manager};
 pub struct BackendProcess(pub Mutex<Option<Child>>);
 
 const BACKEND_NAME: &str = "email-mcp-backend.exe";
-const BACKEND_PORT: u16 = 11252; // dedicated operator port (email-mcp-native in WEBAPP_PORTS.md); dev + NSSM service stay on 10813
+const BACKEND_PORT: u16 = 11306; // dedicated operator port (email-mcp-native in WEBAPP_PORTS.md); dev + NSSM service stay on 10813
 const ENV_PORT: &str = "MCP_PORT";
 const ENV_HOST: &str = "MCP_HOST";
 const ENV_TRANSPORT: &str = "MCP_TRANSPORT";
