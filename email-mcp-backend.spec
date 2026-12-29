@@ -42,6 +42,7 @@ a = Analysis(
         "email_mcp.services.email_services",
         "email_mcp.services.graph_service",
         "email_mcp.signatures",
+        "email_mcp.storage",
         "email_mcp.templates",
         "email_mcp.tools.tool_registry",
         "email_mcp.transport",

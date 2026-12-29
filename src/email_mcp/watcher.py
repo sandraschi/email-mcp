@@ -10,12 +10,12 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 import time
-from pathlib import Path
 from typing import Any
 
 import httpx
+
+from .storage import StoreError, read_json, store_file, write_json
 
 logger = logging.getLogger(__name__)
 
@@ -30,39 +30,16 @@ def _make_service_key(service: str, folder: str) -> str:
 
 
 # ── Persisted config (survives process restarts) ────────────────────────────
-# Same runtime-dir convention as autorespond.py's rules file: LOCALAPPDATA in
-# the Tauri wrapper, repo src/ otherwise.
+
+_PERSIST_FILE = store_file("EMAIL_MCP_WATCHER_CONFIG", "watcher_config.json")
 
 
-def _runtime_dir() -> Path | None:
-    base = os.getenv("LOCALAPPDATA", "")
-    if base and os.getenv("EMAIL_MCP_TAURI", "").lower() in ("1", "true", "yes"):
-        return Path(base) / "ai.fleet.email-mcp"
-    return None
-
-
-_default_data_dir = _runtime_dir() or Path(__file__).resolve().parent.parent
-_PERSIST_FILE = Path(os.getenv("EMAIL_MCP_WATCHER_CONFIG", str(_default_data_dir / "watcher_config.json")))
-
-
-def _load_persisted_config() -> dict[str, Any] | None:
-    try:
-        if _PERSIST_FILE.is_file():
-            return json.loads(_PERSIST_FILE.read_text(encoding="utf-8"))
-    except Exception:
-        logger.warning("Failed to read watcher config", exc_info=True)
-    return None
+def _load_persisted_config() -> dict[str, Any]:
+    return read_json(_PERSIST_FILE, dict)
 
 
 def _save_persisted_config(cfg: dict[str, Any]) -> None:
-    """Atomic write (temp file + replace) so a crash mid-write can't corrupt the config."""
-    try:
-        _PERSIST_FILE.parent.mkdir(parents=True, exist_ok=True)
-        tmp = _PERSIST_FILE.with_suffix(".tmp")
-        tmp.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
-        tmp.replace(_PERSIST_FILE)
-    except Exception:
-        logger.warning("Failed to persist watcher config", exc_info=True)
+    write_json(_PERSIST_FILE, cfg)
 
 
 def _all_configured_services(server_instance: Any) -> list[dict]:
@@ -261,6 +238,7 @@ def start_watcher(
         "auto_respond": auto_respond,
     }
     if persist:
+        _load_persisted_config()  # raises when the file is damaged, before it is replaced
         _save_persisted_config(
             {"enabled": True, "interval": interval_s, "webhook_url": webhook_url, "auto_respond": auto_respond}
         )
@@ -291,16 +269,24 @@ def stop_watcher(persist: bool = True) -> dict[str, Any]:
     _watcher_task.cancel()
     _watcher_task = None
     if persist:
-        cfg = _load_persisted_config() or {}
-        cfg["enabled"] = False
-        _save_persisted_config(cfg)
+        try:
+            cfg = _load_persisted_config()
+            cfg["enabled"] = False
+            _save_persisted_config(cfg)
+        except StoreError as exc:
+            logger.warning("Watcher stop not saved: %s", exc)
+            return {"running": False, "message": f"Watcher stopped, but this was not saved: {exc}"}
     return {"running": False, "message": "Watcher stopped"}
 
 
 def watcher_status() -> dict[str, Any]:
     """Get watcher status."""
     running = _watcher_task is not None and not _watcher_task.done()
-    persisted = _load_persisted_config() or {}
+    try:
+        persisted = _load_persisted_config()
+    except StoreError as exc:
+        logger.warning("Watcher config: %s", exc)
+        persisted = {}
     return {
         "running": running,
         "config": _watcher_config if running else None,

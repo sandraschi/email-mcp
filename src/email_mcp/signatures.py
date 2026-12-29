@@ -2,30 +2,25 @@
 
 from __future__ import annotations
 
-import json
-import os
 from pathlib import Path
 from typing import Any
 
+from .storage import read_json, store_file, write_json
+
 _SIGNATURES: dict[str, str] = {}
-_FILE = Path(os.getenv("EMAIL_MCP_SIGNATURES_FILE", Path(__file__).resolve().parent.parent / "signatures.json"))
+
+
+def _file() -> Path:
+    return store_file("EMAIL_MCP_SIGNATURES_FILE", "signatures.json")
 
 
 def _load() -> None:
     global _SIGNATURES
-    try:
-        if _FILE.is_file():
-            _SIGNATURES = json.loads(_FILE.read_text(encoding="utf-8"))
-    except Exception:
-        _SIGNATURES = {}
+    _SIGNATURES = read_json(_file(), dict)
 
 
 def _save() -> None:
-    try:
-        _FILE.parent.mkdir(parents=True, exist_ok=True)
-        _FILE.write_text(json.dumps(_SIGNATURES, indent=2, default=str) + "\n", encoding="utf-8")
-    except Exception:
-        pass
+    write_json(_file(), _SIGNATURES)
 
 
 def get_signature(service: str = "default") -> dict[str, Any]:
@@ -45,6 +40,3 @@ def delete_signature(service: str) -> dict[str, Any]:
     _SIGNATURES.pop(service, None)
     _save()
     return {"success": True}
-
-
-_load()

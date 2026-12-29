@@ -4,64 +4,36 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
 import time
 import uuid
-from pathlib import Path
 from typing import Any
 
-
-def _runtime_dir() -> Path | None:
-    """Persistent data dir: LOCALAPPDATA in the Tauri wrapper, else repo src/."""
-    base = os.getenv("LOCALAPPDATA", "")
-    if base and os.getenv("EMAIL_MCP_TAURI", "").lower() in ("1", "true", "yes"):
-        return Path(base) / "ai.fleet.email-mcp"
-    return None
-
-
-_default_data_dir = _runtime_dir() or Path(__file__).resolve().parent.parent
-
+from .storage import read_json, store_file, write_json
 
 _RULES: list[dict[str, Any]] = []
-_RULES_FILE = Path(os.getenv("EMAIL_MCP_AUTORESPOND_RULES", str(_default_data_dir / "autorespond_rules.json")))
+_RULES_FILE = store_file("EMAIL_MCP_AUTORESPOND_RULES", "autorespond_rules.json")
 
 _PENDING: list[dict[str, Any]] = []
-_PENDING_FILE = Path(os.getenv("EMAIL_MCP_AUTORESPOND_PENDING", str(_default_data_dir / "autorespond_pending.json")))
+_PENDING_FILE = store_file("EMAIL_MCP_AUTORESPOND_PENDING", "autorespond_pending.json")
 
 
 def _load_rules() -> None:
     global _RULES
-    try:
-        if _RULES_FILE.is_file():
-            _RULES = json.loads(_RULES_FILE.read_text(encoding="utf-8"))
-    except Exception:
-        _RULES = []
+    _RULES = read_json(_RULES_FILE, list)
 
 
 def _save_rules() -> None:
-    try:
-        _RULES_FILE.parent.mkdir(parents=True, exist_ok=True)
-        _RULES_FILE.write_text(json.dumps(_RULES, indent=2, default=str) + "\n", encoding="utf-8")
-    except Exception:
-        pass
+    write_json(_RULES_FILE, _RULES)
 
 
 def _load_pending() -> None:
     global _PENDING
-    try:
-        if _PENDING_FILE.is_file():
-            _PENDING = json.loads(_PENDING_FILE.read_text(encoding="utf-8"))
-    except Exception:
-        _PENDING = []
+    _PENDING = read_json(_PENDING_FILE, list)
 
 
 def _save_pending() -> None:
-    try:
-        _PENDING_FILE.parent.mkdir(parents=True, exist_ok=True)
-        _PENDING_FILE.write_text(json.dumps(_PENDING, indent=2, default=str) + "\n", encoding="utf-8")
-    except Exception:
-        pass
+    write_json(_PENDING_FILE, _PENDING)
 
 
 # ── Rule CRUD ──────────────────────────────────────────────────────────────
@@ -632,8 +604,3 @@ async def backfill_apply_rules(
             f"across {matched} matched of {len(emails)} scanned messages"
         ),
     }
-
-
-# Initialize
-_load_rules()
-_load_pending()

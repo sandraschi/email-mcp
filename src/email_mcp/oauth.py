@@ -31,6 +31,8 @@ from typing import Any
 
 import httpx
 
+from .storage import StoreError, app_folder, read_json, write_json
+
 logger = logging.getLogger(__name__)
 
 
@@ -92,19 +94,11 @@ def scope() -> str:
     return os.getenv("EMAIL_MCP_OAUTH_SCOPE", DEFAULT_SCOPE).strip()
 
 
-def _tauri_appdata_dir() -> Path | None:
-    r"""%LOCALAPPDATA%\{identifier} when running inside the Tauri wrapper."""
-    base = os.getenv("LOCALAPPDATA", "")
-    if base and os.getenv("EMAIL_MCP_TAURI", "").lower() in ("1", "true", "yes"):
-        return Path(base) / "ai.fleet.email-mcp"
-    return None
-
-
 def token_file() -> Path:
     path = os.getenv("EMAIL_MCP_OAUTH_TOKEN_FILE", "").strip()
     if path:
         return Path(path)
-    appdata = _tauri_appdata_dir()
+    appdata = app_folder()
     if appdata is not None:
         return appdata / "oauth_tokens.json"
     return Path(__file__).resolve().parent.parent.parent / "data" / "oauth_tokens.json"
@@ -123,26 +117,23 @@ class OAuthToken:
 
 
 def _load_store() -> dict[str, dict[str, Any]]:
-    path = token_file()
+    """Tokens for lookups: a damaged store must not stop the server, so it counts as "no token"."""
     try:
-        if path.exists():
-            return json.loads(path.read_text(encoding="utf-8"))
-    except Exception as exc:  # pragma: no cover - corrupt store should not crash
-        logger.warning("oauth token store unreadable (%s): %s", path, exc)
-    return {}
+        return read_json(token_file(), dict)
+    except StoreError as exc:
+        logger.error("OAuth token store: %s", exc)
+        return {}
 
 
 def _save_store(store: dict[str, dict[str, Any]]) -> None:
-    path = token_file()
     with _lock:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(store, indent=2) + "\n", encoding="utf-8")
+        write_json(token_file(), store)
 
 
 def save_token(token: OAuthToken) -> None:
-    """Persist a token, keyed by account + resource family."""
+    """Persist a token, keyed by account + resource family. Raises StoreError on a damaged store."""
     with _lock:
-        store = _load_store()
+        store = read_json(token_file(), dict)
         key = _token_key(token.account, token.scope)
         store[key] = asdict(token)
         # drop legacy plain-account key so lookups stay unambiguous
