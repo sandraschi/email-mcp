@@ -75,6 +75,8 @@ credentials.json
 # Persisted service credentials (Settings-saved passwords - NEVER commit)
 src/service_credentials.json
 src/mailing_lists_user.json
+src/scheduled.json*
+src/templates.json
 
 # Node.js / Vite
 node_modules/

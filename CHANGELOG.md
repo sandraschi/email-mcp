@@ -1,6 +1,22 @@
 
 ## [Unreleased]
 
+### Fixed
+- **The installed desktop app lost data on every exit** (fleet BUG-046). Contacts, scheduled
+  mails, templates, signatures, drafts, mailing lists and saved mail accounts were written into
+  the temp folder that PyInstaller deletes when the app closes. They now go to
+  `%LOCALAPPDATA%\ai.fleet.email-mcp`, next to the rules and tokens that were already there.
+  Runs from source and the service keep their files in `src/`. Nothing is migrated: what 0.6.0
+  wrote was already deleted when it closed.
+- **A damaged data file no longer erases the data.** It used to load as empty, and the next save
+  overwrote it. Now the file stays as it is and the action fails with an error that names it.
+  Failed saves are reported too, and an interrupted save keeps the old file.
+- **Scheduled mail is not sent late or twice after a restart.** Mail whose time passed while the app
+  was closed gets the status `missed` and is not sent. The installed app now goes on with future
+  scheduled mail after a restart; before, nothing was sent until another mail was scheduled.
+  Only one process sends from an outbox, and a send that fails is recorded as `failed`, not `sent`.
+- The installed app no longer reads a stray `.env` from `%TEMP%`.
+
 ## [0.6.0] - 2026-10-07
 
 ### Added

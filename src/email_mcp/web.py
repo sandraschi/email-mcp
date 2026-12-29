@@ -50,7 +50,8 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import Body, Depends, FastAPI, HTTPException
+from fastapi import Body, Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from fastmcp import FastMCP
 
 from email_mcp import __version__
@@ -59,6 +60,7 @@ from . import oauth
 from .activity_log import ActivityLog, create_log_router
 from .ai import AIRouter
 from .auth import authenticate
+from .storage import StoreError, read_json, store_file, write_json
 
 logger = logging.getLogger(__name__)
 
@@ -142,27 +144,22 @@ async def _safe_call(mcp_app, tool_name: str, params: dict | None = None) -> dic
         raise HTTPException(status_code=500, detail=f"{tool_name}: {exc}") from exc
 
 
-# In-memory draft store (survives one process lifetime)
-_drafts: dict[str, dict[str, Any]] = {}
-_DRAFTS_FILE = Path(os.getenv("EMAIL_MCP_DRAFTS_FILE", Path(__file__).resolve().parent.parent / "drafts.json"))
+def _drafts_file() -> Path:
+    return store_file("EMAIL_MCP_DRAFTS_FILE", "drafts.json")
 
 
 def _load_drafts() -> dict[str, dict[str, Any]]:
-    global _drafts
-    try:
-        if _DRAFTS_FILE.is_file():
-            _drafts = json.loads(_DRAFTS_FILE.read_text(encoding="utf-8"))
-    except Exception:
-        pass
-    return _drafts
+    return read_json(_drafts_file(), dict)
 
 
-def _save_drafts() -> None:
-    try:
-        _DRAFTS_FILE.parent.mkdir(parents=True, exist_ok=True)
-        _DRAFTS_FILE.write_text(json.dumps(_drafts, indent=2, default=str) + "\n", encoding="utf-8")
-    except Exception:
-        pass
+def _save_drafts(drafts: dict[str, dict[str, Any]]) -> None:
+    write_json(_drafts_file(), drafts)
+
+
+async def _store_error_response(_request: Request, exc: Exception) -> JSONResponse:
+    """A damaged or unwritable data file: tell the user which one, instead of a bare 500."""
+    logger.error("%s", exc)
+    return JSONResponse(status_code=500, content={"detail": str(exc)})
 
 
 def setup_webapp(app: FastAPI, mcp_app: FastMCP, server_instance: Any = None) -> None:
@@ -170,7 +167,7 @@ def setup_webapp(app: FastAPI, mcp_app: FastMCP, server_instance: Any = None) ->
     ai_router = AIRouter(mcp_app)
     mcp_log = ActivityLog()
     app.include_router(create_log_router(mcp_log), prefix="/api")
-    _load_drafts()
+    app.add_exception_handler(StoreError, _store_error_response)
 
     # ── Basic health ──────────────────────────────────────────────────────────
 
@@ -637,6 +634,14 @@ def setup_webapp(app: FastAPI, mcp_app: FastMCP, server_instance: Any = None) ->
                 logger.warning("Dashboard stats: list_contacts failed", exc_info=True)
                 partial_errors.append("contacts_count")
 
+            # Drafts count
+            drafts_count = 0
+            try:
+                drafts_count = len(_load_drafts())
+            except StoreError:
+                logger.warning("Dashboard stats: drafts failed", exc_info=True)
+                partial_errors.append("drafts_count")
+
             # Connectors summary
             connectors_info = {}
             try:
@@ -685,7 +690,7 @@ def setup_webapp(app: FastAPI, mcp_app: FastMCP, server_instance: Any = None) ->
                 "total_services": status_result.get("total_services", 0),
                 "configured_services": status_result.get("configured_services", 0),
                 "tools_count": tools_count,
-                "drafts_count": len(_drafts),
+                "drafts_count": drafts_count,
                 "rules_count": rules_count,
                 "contacts_count": contacts_count,
                 "primary_account": _resolve_primary_account(server_instance),
@@ -1253,6 +1258,7 @@ def setup_webapp(app: FastAPI, mcp_app: FastMCP, server_instance: Any = None) ->
 
     @app.get("/api/drafts")
     async def list_drafts(_user: str = Depends(authenticate)):
+        drafts = _load_drafts()
         return {
             "drafts": [
                 {
@@ -1262,9 +1268,9 @@ def setup_webapp(app: FastAPI, mcp_app: FastMCP, server_instance: Any = None) ->
                     "updated_at": d.get("updated_at", ""),
                     "service": d.get("service", "default"),
                 }
-                for d in _drafts.values()
+                for d in drafts.values()
             ],
-            "count": len(_drafts),
+            "count": len(drafts),
         }
 
     @app.post("/api/drafts")
@@ -1283,8 +1289,9 @@ def setup_webapp(app: FastAPI, mcp_app: FastMCP, server_instance: Any = None) ->
             "service": payload.get("service", "default"),
             "updated_at": int(time.time()),
         }
-        _drafts[draft_id] = draft
-        _save_drafts()
+        drafts = _load_drafts()
+        drafts[draft_id] = draft
+        _save_drafts(drafts)
         return {"success": True, "draft": draft, "message": f"Draft {draft_id!r} saved"}
 
     @app.put("/api/drafts/{draft_id}")
@@ -1293,22 +1300,24 @@ def setup_webapp(app: FastAPI, mcp_app: FastMCP, server_instance: Any = None) ->
         payload: dict[str, Any] = Body(...),
         _user: str = Depends(authenticate),
     ):
-        if draft_id not in _drafts:
+        drafts = _load_drafts()
+        if draft_id not in drafts:
             raise HTTPException(status_code=404, detail=f"Draft {draft_id!r} not found")
-        existing = _drafts[draft_id]
+        existing = drafts[draft_id]
         for key in ("to", "cc", "subject", "body", "html", "service"):
             if key in payload:
                 existing[key] = payload[key]
         existing["updated_at"] = int(time.time())
-        _save_drafts()
+        _save_drafts(drafts)
         return {"success": True, "draft": existing, "message": f"Draft {draft_id!r} updated"}
 
     @app.delete("/api/drafts/{draft_id}")
     async def delete_draft(draft_id: str, _user: str = Depends(authenticate)):
-        if draft_id not in _drafts:
+        drafts = _load_drafts()
+        if draft_id not in drafts:
             raise HTTPException(status_code=404, detail=f"Draft {draft_id!r} not found")
-        del _drafts[draft_id]
-        _save_drafts()
+        del drafts[draft_id]
+        _save_drafts(drafts)
         return {"success": True, "message": f"Draft {draft_id!r} deleted"}
 
     # ── Contacts ──────────────────────────────────────────────────────────────
@@ -1721,6 +1730,10 @@ def setup_webapp(app: FastAPI, mcp_app: FastMCP, server_instance: Any = None) ->
         send_at = payload.get("send_at", 0)
         if not to or not subject or not body or not send_at:
             raise HTTPException(status_code=422, detail="to, subject, body, and send_at are required")
+        try:
+            send_at = float(send_at)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=422, detail="send_at must be a Unix timestamp") from None
         result = schedule_send(to, subject, body, send_at, payload.get("service", "default"))
         start_scheduler(mcp_app)
         return result

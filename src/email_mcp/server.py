@@ -40,6 +40,7 @@ from email_mcp.timeout_middleware import ToolTimeoutMiddleware
 
 from . import oauth
 from .mailing_lists import load_mailing_list_entries
+from .storage import StoreError, app_folder, is_frozen
 from .web import setup_webapp
 
 # Configure structured logging
@@ -91,13 +92,14 @@ def _load_env_file() -> None:
     r"""Load .env without a dependency; real environment wins.
 
     Search order: repo-root .env (dev), then %LOCALAPPDATA%\{identifier}\.env
-    when running inside the Tauri wrapper (seeded from the bundled example).
+    in the installed app (seeded from the bundled example). Frozen, there is no
+    repo root: that path would be %TEMP%\.env, so it is not read.
     Nothing else in this repo loaded .env, so services configured there never
     reached the server when launched via start.ps1 or uvicorn directly.
     """
-    paths: list[Path] = [Path(__file__).resolve().parent.parent.parent / ".env"]
-    if os.getenv("EMAIL_MCP_TAURI", "").lower() in ("1", "true", "yes"):
-        appdata = Path(os.getenv("LOCALAPPDATA", "")) / "ai.fleet.email-mcp"
+    paths: list[Path] = [] if is_frozen() else [Path(__file__).resolve().parent.parent.parent / ".env"]
+    appdata = app_folder()
+    if appdata is not None:
         app_env = appdata / ".env"
         if not app_env.exists():
             try:
@@ -162,6 +164,13 @@ async def server_lifespan(mcp_instance: FastMCP):
         await maybe_resume_watcher(mcp_instance, email_mcp)
     except Exception:
         logger.warning("Mail watcher auto-resume failed", exc_info=True)
+
+    from email_mcp.scheduler import resume_scheduler
+
+    try:
+        resume_scheduler(mcp_instance)
+    except Exception:
+        logger.warning("Scheduled send auto-resume failed", exc_info=True)
 
     yield
     logger.info("Email MCP server shutting down")
@@ -341,7 +350,12 @@ class EmailMCP:
         # Operator config (.env, EMAIL_SERVICES) wins: setdefault only.
         from email_mcp.persistence import load_persisted_services
 
-        for name, entry in load_persisted_services().items():
+        try:
+            persisted = load_persisted_services()
+        except StoreError as exc:
+            logger.error("Saved mail services not loaded", error=str(exc))
+            persisted = {}
+        for name, entry in persisted.items():
             if name not in self.services:
                 try:
                     self.services[name] = EmailServiceFactory.create_service(
