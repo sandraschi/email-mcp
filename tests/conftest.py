@@ -30,14 +30,14 @@ def auth() -> dict[str, str]:
 
 
 @pytest.fixture(autouse=True)
-def _isolate_service_credentials(tmp_path, monkeypatch):
-    """Route service persistence to a temp file (BUG: integration tests hit the real app).
+def _isolate_stores(tmp_path, monkeypatch):
+    """Route every data file to a temp folder (BUG: integration tests hit the real app).
 
-    Without this, POST/PUT/DELETE /api/services in tests write to the real
-    src/service_credentials.json, and those phantom services load on the next
-    backend restart. Every test gets a fresh empty credentials file.
+    Without this, API tests write to the real files in src/, for example phantom
+    services in service_credentials.json that load on the next backend restart.
     """
-    monkeypatch.setenv("EMAIL_MCP_CREDENTIALS_FILE", str(tmp_path / "test-service-credentials.json"))
+    for name in ("CREDENTIALS", "CONTACTS", "SCHEDULED", "TEMPLATES", "SIGNATURES", "DRAFTS", "MAILING_LISTS_USER"):
+        monkeypatch.setenv(f"EMAIL_MCP_{name}_FILE", str(tmp_path / f"test-{name.lower()}.json"))
 
 
 @pytest.fixture

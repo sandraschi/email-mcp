@@ -2,20 +2,20 @@
 
 from __future__ import annotations
 
-from email_mcp import autorespond
+from email_mcp import autorespond, storage
 
 
-def test_runtime_dir_tauri_mode(monkeypatch, tmp_path):
+def test_app_folder_tauri_mode(monkeypatch, tmp_path):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setenv("EMAIL_MCP_TAURI", "1")
-    assert autorespond._runtime_dir() == tmp_path / "ai.fleet.email-mcp"
+    assert storage.app_folder() == tmp_path / "ai.fleet.email-mcp"
 
 
-def test_runtime_dir_dev_default(monkeypatch):
+def test_app_folder_dev_default(monkeypatch):
     monkeypatch.delenv("EMAIL_MCP_TAURI", raising=False)
-    assert autorespond._runtime_dir() is None
+    assert storage.app_folder() is None
     # dev defaults live under repo src/
-    d = autorespond._default_data_dir
+    d = autorespond._RULES_FILE.parent
     assert str(d).endswith("src")
     assert "ai.fleet.email-mcp" not in str(d)
 

@@ -5,7 +5,10 @@ Settings-saved services must survive backend restarts via the credentials file.
 
 import json
 
+import pytest
+
 from email_mcp import persistence
+from email_mcp.storage import StoreError
 
 
 def _isolate(monkeypatch, tmp_path):
@@ -31,11 +34,13 @@ def test_missing_file_loads_empty(monkeypatch, tmp_path):
     assert persistence.load_persisted_services() == {}
 
 
-def test_corrupt_file_loads_empty(monkeypatch, tmp_path):
+def test_corrupt_file_is_an_error(monkeypatch, tmp_path):
+    """Loading it as empty made the next save erase every stored account (BUG-046)."""
     _isolate(monkeypatch, tmp_path)
     path = persistence.credentials_file()
     path.write_text("{not json", encoding="utf-8")
-    assert persistence.load_persisted_services() == {}
+    with pytest.raises(StoreError):
+        persistence.load_persisted_services()
 
 
 def test_remove_service(monkeypatch, tmp_path):
