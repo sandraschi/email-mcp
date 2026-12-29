@@ -7,16 +7,19 @@ const AUTH = {
 test.describe("Email-MCP Webapp", () => {
   test("Dashboard loads with KPIs", async ({ page }) => {
     await page.goto("/");
+    // The page shows a spinner until the first /api/stats answer, which can take over 5 s
     await expect(
-      page.getByRole("heading", { name: "Email Hub Dashboard" }),
+      page.getByRole("heading", { name: "Email Hub Command Center" }),
+    ).toBeVisible({ timeout: 20000 });
+    await expect(
+      page.getByRole("heading", { name: "Unread Inbox" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Unread Messages" }),
+      page.getByRole("heading", { name: "Mail Services" }),
     ).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Services" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Drafts" })).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Bridge Status" }),
+      page.getByRole("heading", { name: "Mail Watcher" }),
     ).toBeVisible();
   });
 
@@ -28,19 +31,30 @@ test.describe("Email-MCP Webapp", () => {
   });
 
   test("Inbox shows folder tree with unread badges", async ({ page }) => {
+    // Fixed folder list: CI has no mail account, so the real endpoint has none to return
+    await page.route("**/api/services/*/folders", (route) =>
+      route.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        json: {
+          folders: [
+            { id: "1", name: "Inbox", unread: 7, total: 20 },
+            { id: "2", name: "Archive", unread: 0, total: 3 },
+          ],
+        },
+      }),
+    );
     await page.goto("/inbox");
     await expect(page.getByTestId("folder-tree")).toBeVisible();
     await expect(page.getByRole("button", { name: "New folder" })).toBeVisible();
-    // folder tree loads async from Graph (recursive childFolders fetch) - allow time
-    await expect(page.getByTestId("folder-node").first()).toBeVisible({
-      timeout: 20000,
-    });
+    const nodes = page.getByTestId("folder-node");
+    await expect(nodes).toHaveCount(2);
+    await expect(nodes.filter({ hasText: "Inbox" })).toContainText("7");
   });
 
   test("Rules page loads with Add Rule form", async ({ page }) => {
     await page.goto("/rules");
     await expect(
-      page.getByRole("heading", { name: "Rules" }),
+      page.getByRole("heading", { name: "Rules", exact: true }),
     ).toBeVisible();
     await page.getByTestId("rules-add").click();
     await expect(page.getByText("Match Pattern (regex)")).toBeVisible();
