@@ -2,32 +2,27 @@
 
 from __future__ import annotations
 
-import json
-import os
 import time
 import uuid
 from pathlib import Path
 from typing import Any
 
+from .storage import read_json, store_file, write_json
+
 _TEMPLATES: list[dict[str, Any]] = []
-_FILE = Path(os.getenv("EMAIL_MCP_TEMPLATES_FILE", Path(__file__).resolve().parent.parent / "templates.json"))
+
+
+def _file() -> Path:
+    return store_file("EMAIL_MCP_TEMPLATES_FILE", "templates.json")
 
 
 def _load() -> None:
     global _TEMPLATES
-    try:
-        if _FILE.is_file():
-            _TEMPLATES = json.loads(_FILE.read_text(encoding="utf-8"))
-    except Exception:
-        _TEMPLATES = []
+    _TEMPLATES = read_json(_file(), list)
 
 
 def _save() -> None:
-    try:
-        _FILE.parent.mkdir(parents=True, exist_ok=True)
-        _FILE.write_text(json.dumps(_TEMPLATES, indent=2, default=str) + "\n", encoding="utf-8")
-    except Exception:
-        pass
+    write_json(_file(), _TEMPLATES)
 
 
 def list_templates() -> list[dict[str, Any]]:
@@ -59,6 +54,3 @@ def delete_template(template_id: str) -> dict[str, Any]:
             _save()
             return {"success": True, "message": f"Deleted template {t['name']!r}"}
     return {"success": False, "error": f"Template {template_id!r} not found"}
-
-
-_load()

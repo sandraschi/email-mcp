@@ -8,8 +8,6 @@ from __future__ import annotations
 
 import csv
 import io
-import json
-import os
 import re
 import time
 import uuid
@@ -18,25 +16,22 @@ from typing import Any
 
 import httpx
 
+from .storage import read_json, store_file, write_json
+
 _CONTACTS: list[dict[str, Any]] = []
-_CONTACTS_FILE = Path(os.getenv("EMAIL_MCP_CONTACTS_FILE", Path(__file__).resolve().parent.parent / "contacts.json"))
+
+
+def _file() -> Path:
+    return store_file("EMAIL_MCP_CONTACTS_FILE", "contacts.json")
 
 
 def _load() -> None:
     global _CONTACTS
-    try:
-        if _CONTACTS_FILE.is_file():
-            _CONTACTS = json.loads(_CONTACTS_FILE.read_text(encoding="utf-8"))
-    except Exception:
-        _CONTACTS = []
+    _CONTACTS = read_json(_file(), list)
 
 
 def _save() -> None:
-    try:
-        _CONTACTS_FILE.parent.mkdir(parents=True, exist_ok=True)
-        _CONTACTS_FILE.write_text(json.dumps(_CONTACTS, indent=2, default=str) + "\n", encoding="utf-8")
-    except Exception:
-        pass
+    write_json(_file(), _CONTACTS)
 
 
 def _normalize_email(email: str) -> str:
@@ -234,7 +229,3 @@ async def import_microsoft(token: str) -> dict[str, Any]:
     except Exception as e:
         return {"success": False, "imported": imported, "errors": [f"Microsoft import failed: {e}"]}
     return {"success": True, "imported": imported, "errors": errors}
-
-
-# Load at module init
-_load()

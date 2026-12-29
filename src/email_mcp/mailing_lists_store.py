@@ -3,9 +3,8 @@
 RATIONALE: mailing_lists.py loads EMAIL_MCP_MAILING_LISTS / FILE (env-only,
 read-only from the webapp). The Mailing Lists page needs CRUD without
 restarting the service. This module stores user presets in
-src/mailing_lists_user.json (gitignored, same pattern as
-service_credentials.json / drafts.json) and merges them over env entries
-(env wins on id collision, setdefault semantics).
+mailing_lists_user.json (location: see storage.py) and merges them over env
+entries (env wins on id collision, setdefault semantics).
 
 Schema (same as MailingListEntry): {id, service, folder, limit, unread_only,
 from_contains?, subject_contains?} plus optional description.
@@ -13,49 +12,19 @@ from_contains?, subject_contains?} plus optional description.
 
 from __future__ import annotations
 
-import json
-import logging
-import os
-import tempfile
 from pathlib import Path
 from typing import Any
 
-logger = logging.getLogger(__name__)
+from .storage import read_section, store_file, write_json
 
 
 def user_file() -> Path:
-    override = os.getenv("EMAIL_MCP_MAILING_LISTS_USER_FILE", "").strip()
-    if override:
-        return Path(override)
-    return Path(__file__).resolve().parent.parent / "mailing_lists_user.json"
+    return store_file("EMAIL_MCP_MAILING_LISTS_USER_FILE", "mailing_lists_user.json")
 
 
 def load_user_presets() -> dict[str, dict[str, Any]]:
-    path = user_file()
-    if not path.is_file():
-        return {}
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        logger.warning("Ignoring unreadable mailing-lists user file %s: %s", path, exc)
-        return {}
-    items = data.get("lists") if isinstance(data, dict) else None
-    if not isinstance(items, dict):
-        return {}
+    items = read_section(user_file(), "lists")
     return {str(k): dict(v) for k, v in items.items() if isinstance(v, dict)}
-
-
-def _save_all(items: dict[str, dict[str, Any]]) -> bool:
-    path = user_file()
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = Path(tempfile.mkstemp(dir=str(path.parent), prefix=".mailing-")[1])
-        tmp.write_text(json.dumps({"lists": items}, indent=2), encoding="utf-8")
-        tmp.replace(path)
-        return True
-    except OSError as exc:
-        logger.warning("Cannot save mailing-lists user file %s: %s", path, exc)
-        return False
 
 
 def list_merged() -> tuple[list[dict[str, Any]], list[str]]:
@@ -101,7 +70,7 @@ def upsert_user_preset(entry: dict[str, Any]) -> tuple[bool, str | None]:
         return False, "id is required"
     if not lid.replace("-", "").replace("_", "").isalnum():
         return False, "id must be alphanumeric with -/_"
-    items = load_user_presets()
+    items = read_section(user_file(), "lists")
     # Refuse to shadow an env preset id.
     from .mailing_lists import load_mailing_list_entries
 
@@ -117,18 +86,16 @@ def upsert_user_preset(entry: dict[str, Any]) -> tuple[bool, str | None]:
         "subject_contains": entry.get("subject_contains") or None,
         "description": str(entry.get("description", "") or ""),
     }
-    if not _save_all(items):
-        return False, "cannot write user presets file"
+    write_json(user_file(), {"lists": items})
     return True, None
 
 
 def delete_user_preset(list_id: str) -> tuple[bool, str | None]:
-    items = load_user_presets()
+    items = read_section(user_file(), "lists")
     if list_id not in items:
         return False, f"user preset {list_id!r} not found (env presets are readonly)"
     del items[list_id]
-    if not _save_all(items):
-        return False, "cannot write user presets file"
+    write_json(user_file(), {"lists": items})
     return True, None
 
 
