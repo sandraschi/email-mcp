@@ -14,7 +14,7 @@ use tauri::{AppHandle, Emitter, Manager};
 pub struct BackendProcess(pub Mutex<Option<Child>>);
 
 const BACKEND_NAME: &str = "email-mcp-backend.exe";
-const BACKEND_PORT: u16 = 11252; // dedicated operator port (email-mcp-native in WEBAPP_PORTS.md); dev + NSSM service stay on 10813
+const BACKEND_PORT: u16 = 11306; // dedicated operator port (email-mcp-native in WEBAPP_PORTS.md); dev + NSSM service stay on 10813
 const ENV_PORT: &str = "MCP_PORT";
 const ENV_HOST: &str = "MCP_HOST";
 const ENV_TRANSPORT: &str = "MCP_TRANSPORT";
@@ -89,7 +89,7 @@ fn free_port(port: u16) {
             .status();
 
         let poll_script = format!(
-            "if (Get-NetTCPConnection -LocalPort {port} -ErrorAction SilentlyContinue) {{ 1 }} else {{ 0 }}"
+            "if (Get-NetTCPConnection -State Listen -LocalPort {port} -ErrorAction SilentlyContinue) {{ 1 }} else {{ 0 }}"
         );
         for _ in 0..10 {
             let occupied = Command::new("powershell.exe")
@@ -109,8 +109,21 @@ fn free_port(port: u16) {
     }
 }
 
-fn stop_managed_child(state: &BackendProcess) {
+/// Stops the backend with its whole process tree: the PyInstaller onefile exe is only a
+/// launcher, and killing it alone leaves the real server running (BUG-136).
+pub fn stop_managed_child(state: &BackendProcess) {
     if let Some(mut child) = state.0.lock().unwrap().take() {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            // Before kill(): once the launcher is gone, /T cannot find the server through it.
+            let _ = Command::new("taskkill")
+                .args(["/F", "/T", "/PID", &child.id().to_string()])
+                .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
         let _ = child.kill();
         let _ = child.wait();
     }
