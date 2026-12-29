@@ -188,7 +188,7 @@
 
 ### Added
 - Tauri CORS: 	auri://localhost, http://tauri.localhost, https://tauri.localhost in CORS origins
-- Tauri CORS: _TAURI env var toggle with llow_origin_regex for secure WebView access
+- Tauri CORS: _TAURI env var toggle with allow_origin_regex for secure WebView access
 - build.ps1: auto-copy NSIS installer to dist/ on build
 - CUA-NSIS: config-driven smoke test (`scripts/cua-smoke.py`, `scripts/cua-nsis-config.json`)
 - CUA-NSIS: `just build-native` + `just cua-nsis-test` recipes
@@ -196,7 +196,7 @@
 - CUA-NSIS: local certification -- all 11 phases pass locally (2026-06-14)
 
 ### Changed
-- CORS: llow_origins=["*"] → explicit origins list for Tauri webview compatibility
+- CORS: allow_origins=["*"] → explicit origins list for Tauri webview compatibility
 # Changelog
 
 All notable changes to this project will be documented in this file.
@@ -285,11 +285,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`native/package.json`**: pins `@tauri-apps/cli` ^2 so `npx` resolves locally
 - **justfile**: new targets for Tauri build, debug, dev mode
 - **`mailing_list_latest` tool**: now correctly handles invalid IDs and missing service configs
-  - uild-sidecar: run PyInstaller, copy binary to
+  - build-sidecar: run PyInstaller, copy binary to
 ative/binaries/
-  - uild-all: uild-sidecar then uild-native in one step
+  - build-all: build-sidecar then build-native in one step
   - 	auri-dev: hot-reload dev mode (backend must be running separately)
-  - uild-native / uild-native-debug: run
+  - build-native / build-native-debug: run
 pm install before Tauri CLI
 
 ### Fixed
@@ -300,16 +300,16 @@ ative/main.rs**: uvicorn readiness detection now checks both CommandEvent::Stdou
 
 ### Added
 - **Mailing list presets**: `EMAIL_MCP_MAILING_LISTS` / `EMAIL_MCP_MAILING_LISTS_FILE` (JSON), tools `mailing_lists_catalog`, `mailing_list_latest`; optional `from_contains` / `subject_contains` on `check_inbox` (IMAP + local MailHog/Mailpit).
-- **`src/email_mcp/mailing_lists.py`** â€” Pydantic-validated list entries.
-- **`justfile`** â€” `sync`, `copy-mcp`, `lint`, `fmt`, `test`, `check`, `run`.
-- **`copy_server.py`** â€” Syncs `server.py`, `mailing_lists.py`, and `skills/` into `mcp-server/src/email_mcp/`.
+- **`src/email_mcp/mailing_lists.py`** - Pydantic-validated list entries.
+- **`justfile`** - `sync`, `copy-mcp`, `lint`, `fmt`, `test`, `check`, `run`.
+- **`copy_server.py`** - Syncs `server.py`, `mailing_lists.py`, and `skills/` into `mcp-server/src/email_mcp/`.
 
 ### Changed
 - **`glama.json` / `manifest.json`**: version **0.3.1**, tool count **10**; sampling + prompts + skills documented in Glama capabilities.
 - **`pytest.ini`**: `[pytest]` section, `asyncio_mode = auto` (for pytest-asyncio).
 
 ### Notes
-- **Sampling / agentic / prompts / skills**: unchanged â€” `suggest_email_subject`, `email_agentic_assist`, prompts, `email_mcp/skills/` remain optional UX helpers (not required for core SMTP/IMAP).
+- **Sampling / agentic / prompts / skills**: unchanged - `suggest_email_subject`, `email_agentic_assist`, prompts, `email_mcp/skills/` remain optional UX helpers (not required for core SMTP/IMAP).
 
 ## [0.3.0] - 2026-01-17
 
