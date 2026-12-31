@@ -150,6 +150,81 @@ async def test_maybe_resume_watcher_resumes_enabled_config(monkeypatch, tmp_path
     watcher.stop_watcher(persist=False)
 
 
+def _mail(msg_id, subject, date="Thu, 31 Dec 2099 12:00:00 +0000"):
+    return {"id": msg_id, "subject": subject, "from": "a@x.com", "date": date}
+
+
+async def _handled(monkeypatch, *polls):
+    """Subjects handed to auto-respond when the inbox returns `polls` one after the other."""
+    handled = []
+    replies = iter(polls)
+
+    class FakeMCP:
+        async def call_tool(self, name, args):
+            return _Content(json.dumps(next(replies)))
+
+    async def fake_fresh(emails, *_args):
+        handled.extend(e["subject"] for e in emails)
+
+    left = len(polls)
+
+    async def fake_sleep(_seconds):
+        nonlocal left
+        left -= 1
+        if not left:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(watcher, "_auto_respond_fresh", fake_fresh)
+    monkeypatch.setattr(watcher.asyncio, "sleep", fake_sleep)
+    try:
+        await watcher._poll_loop(1, "", [{"name": "gmail"}], FakeMCP(), auto_respond=True)
+    except asyncio.CancelledError:
+        pass
+    return handled
+
+
+def _inbox(*emails):
+    return {"success": True, "emails": list(emails)}
+
+
+async def test_unread_mail_is_handled_once(monkeypatch):
+    old, new = _mail("1", "old"), _mail("2", "new")
+    assert await _handled(monkeypatch, _inbox(old), _inbox(new, old), _inbox(new, old)) == ["new"]
+
+
+async def test_failed_poll_does_not_make_unread_mail_new(monkeypatch):
+    old = _mail("1", "old")
+    failed = {"success": False, "error": "IMAP check failed"}
+    assert await _handled(monkeypatch, _inbox(old), failed, _inbox(old)) == []
+
+
+async def test_failed_first_poll_does_not_make_unread_mail_new(monkeypatch):
+    failed = {"success": False, "error": "IMAP check failed"}
+    assert await _handled(monkeypatch, failed, _inbox(_mail("1", "old"))) == []
+
+
+async def test_shifted_imap_numbers_do_not_make_unread_mail_new(monkeypatch):
+    """Deleting a message renumbers all later ones."""
+    before = _inbox(_mail("6", "b"), _mail("5", "a"))
+    after = _inbox(_mail("5", "b"), _mail("4", "a"))
+    assert await _handled(monkeypatch, before, after) == []
+
+
+async def test_new_mail_with_a_reused_imap_number_is_handled(monkeypatch):
+    assert await _handled(monkeypatch, _inbox(_mail("5", "a")), _inbox(_mail("5", "b"))) == ["b"]
+
+
+async def test_older_mail_moving_into_the_list_is_not_new(monkeypatch):
+    """The list is limited, so reading its mails brings older unread ones into view."""
+    older = _mail("1", "older", "Mon, 05 Jan 2026 12:00:00 +0000")
+    assert await _handled(monkeypatch, _inbox(_mail("9", "a")), _inbox(older)) == []
+
+
+async def test_impossible_mail_date_does_not_stop_the_watcher(monkeypatch):
+    bad = _mail("2", "bad date", "Fri, 31 Dec 9999 23:59:59 -1200")
+    assert await _handled(monkeypatch, _inbox(), _inbox(bad)) == ["bad date"]
+
+
 def test_all_configured_services_derives_from_server(monkeypatch):
     class FakeServer:
         services = {"default": object(), "graph": object()}

@@ -12,6 +12,8 @@ import json
 import logging
 import os
 import time
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
 
@@ -76,6 +78,24 @@ def _all_configured_services(server_instance: Any) -> list[dict]:
         return []
 
 
+def _mail_key(email: dict) -> tuple[str, ...]:
+    """Identify a mail across polls. IMAP ids are positions that change when mail is deleted."""
+    date = email.get("date")
+    if not date or date == "Unknown":
+        return (email["id"],)
+    return (email.get("from", ""), email.get("subject", ""), date)
+
+
+def _sent_before(email: dict, moment: datetime) -> bool:
+    """True if the mail's date (RFC 2822 or ISO 8601) is before `moment`; False if unreadable."""
+    for parse in (datetime.fromisoformat, parsedate_to_datetime):
+        try:
+            return parse(email.get("date") or "").astimezone(UTC) < moment
+        except (ValueError, OverflowError, OSError):
+            continue
+    return False
+
+
 async def _poll_loop(
     interval_s: int,
     webhook_url: str,
@@ -92,7 +112,8 @@ async def _poll_loop(
     later are watched without restarting the watcher. A pinned services list
     is used verbatim (advanced/manual use).
     """
-    known_ids: dict[str, set[str]] = {}
+    known: dict[str, set[tuple[str, ...]]] = {}
+    watched_since: dict[str, datetime] = {}
     logger.info(
         "Mail watcher started (interval=%ss, webhook=%s, auto_respond=%s, mode=%s)",
         interval_s,
@@ -114,32 +135,35 @@ async def _poll_loop(
                         {"service": svc_name, "folder": folder, "unread_only": True, "limit": 50},
                     )
                     # Extract emails from CallToolResult
-                    emails = []
+                    data: Any = {}
                     if hasattr(result, "content"):
                         for c in result.content:
                             if hasattr(c, "text"):
                                 try:
                                     data = json.loads(c.text)
-                                    if isinstance(data, dict):
-                                        emails = data.get("emails", [])
                                 except Exception:
                                     pass
                     elif isinstance(result, dict):
-                        emails = result.get("emails", [])
-
-                    new_ids = {e["id"] for e in emails if e.get("id")}
-                    if key not in known_ids:
-                        known_ids[key] = new_ids
+                        data = result
+                    # A failed poll says nothing about the mailbox, so keep what is known
+                    if not isinstance(data, dict) or not data.get("success"):
                         continue
 
-                    fresh = new_ids - known_ids[key]
-                    if fresh:
-                        fresh_emails = [e for e in emails if e["id"] in fresh]
+                    emails = [e for e in data.get("emails", []) if e.get("id")]
+                    if key not in known:
+                        known[key] = {_mail_key(e) for e in emails}
+                        watched_since[key] = datetime.now(UTC)
+                        continue
+
+                    fresh_emails = [
+                        e for e in emails if _mail_key(e) not in known[key] and not _sent_before(e, watched_since[key])
+                    ]
+                    known[key].update(_mail_key(e) for e in emails)
+                    if fresh_emails:
                         logger.info("New emails on %s: %d", key, len(fresh_emails))
                         await _fire_webhook(webhook_url, svc_name, folder, fresh_emails)
                         if auto_respond:
                             await _auto_respond_fresh(fresh_emails, svc_name, folder, mcp_app, ai_router)
-                    known_ids[key] = new_ids
 
                 except Exception as exc:
                     logger.warning("Poll failed for %s: %s", key, exc)
