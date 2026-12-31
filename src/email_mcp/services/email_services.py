@@ -416,7 +416,7 @@ class SMTPEmailService(EmailService):
                     if scan_count > max_scan:
                         break
 
-                    status, msg_data = mail.fetch(email_id, "(RFC822)")
+                    status, msg_data = mail.fetch(email_id, "(BODY.PEEK[HEADER])")
                     if status != "OK":
                         continue
                     raw_email = msg_data[0][1]
@@ -518,7 +518,7 @@ class SMTPEmailService(EmailService):
                 mail.select(folder)
 
                 eid = email_id.encode() if isinstance(email_id, str) else email_id
-                status, msg_data = mail.fetch(eid, "(RFC822)")
+                status, msg_data = mail.fetch(eid, "(BODY.PEEK[])")
                 mail.close()
                 mail.logout()
 
@@ -731,7 +731,7 @@ class SMTPEmailService(EmailService):
                 self._imap_auth(mail)
                 mail.select("INBOX")
                 eid = email_id.encode() if isinstance(email_id, str) else email_id
-                status, msg_data = mail.fetch(eid, "(RFC822)")
+                status, msg_data = mail.fetch(eid, "(BODY.PEEK[])")
                 mail.close()
                 mail.logout()
                 if status != "OK" or not msg_data or msg_data[0] is None:

@@ -1211,7 +1211,7 @@ def setup_webapp(app: FastAPI, mcp_app: FastMCP, server_instance: Any = None) ->
                 mail.login(imap_user, imap_password)
                 mail.select(folder)
                 eid = message_id.encode() if isinstance(message_id, str) else message_id
-                status, data = mail.fetch(eid, "(RFC822)")
+                status, data = mail.fetch(eid, "(BODY.PEEK[])")
                 mail.close()
                 mail.logout()
                 if status != "OK":
